@@ -110,9 +110,10 @@ int main() {
                 }
                 
                 depth++;
-                if (depth == 41) // we start at 1 so 20 * 20.   
+                int number_to_find = 2026;
+                if (depth == 81 || contains(current_queue, number_to_find)) // we start at 1 so depth 41.
                 {
-                    four_corners_children_at_depth_20[corner_index] = current_queue;
+                    four_corners_children_at_depth_20[corner_index].push_back(depth);
                     break;
                 }
             }   

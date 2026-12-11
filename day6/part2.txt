@@ -1,0 +1,19 @@
+# What?
+So part 2 I had to do manually with a small code change.
+Instead of find the center, I find the (1), (2), (2026)'s distance from the center.
+With the help of the exce sheet I derived the (1) and (2)'s coordinates into
+(1) -> 28,5
+(2) -> 10,34
+(2026) -> 9,28
+
+We know 28,5 translate into 47,30 and 10,34 translate into 29,59
+We derive 9,28 into 28,53.
+
+Excel image attached
+
+Setup
+0 ---------------- 2
+|                  |
+|                  |
+|                  |
+1------------------3
