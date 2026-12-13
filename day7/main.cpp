@@ -1,3 +1,4 @@
+#include <Eigen/Dense>
 #include <iostream>
 #include <fstream>
 #include <string>
@@ -10,10 +11,36 @@
 #include <queue>
 
 using namespace std;
+using namespace Eigen;
 
-string filename = "input.txt";
-ifstream istrm(filename);
-unordered_map<string, vector<string>> map;
+// So we need to express the rule book into linear algebra rows
+// Suppose we have rules like A is at (a1, a2) then we have
+// (A, 1) = (a1,a2)
+// And suppose we have rulees like C is middle of A and B
+// (A, 1), (B,1), (C, -2) = (0, 0)
+// So we could imagine a rule line of left side and right side
+// Right side is always a pair
+// Left side is a vector of pairs
+// We we have the same number of rows as input.txt and the columns are 
+// the count of unique variables.
+
+struct Ruleline {
+    vector<pair<string,int>> lhs;
+    pair<int,int> rhs;
+};
+
+vector<Ruleline> rules = {};
+unordered_set<string> unique_variables;
+
+int getIndex(string target) {
+    auto it = unique_variables.find(target);
+
+    if (it == unique_variables.end()) {
+        return -1;
+    }
+
+    return distance(unique_variables.begin(), it);
+}
 
 pair<int,int> convertStringToXyPair(string s) {
     size_t comma_location = s.find(",");
@@ -25,235 +52,73 @@ void parse (const string& input_string) {
     if (input_string.find(" is at") != std::string::npos) {
         size_t operator_location = input_string.find(" is at");
         string variable = input_string.substr(0, operator_location);
-        vector<string> operations = {};
-        operations.push_back("AT"); // Operator
+        if (!unique_variables.count(variable))
+            unique_variables.insert(variable);
 
         size_t start_operand = operator_location + 7;
         size_t operand_length = input_string.size() - start_operand; 
-        operations.push_back(input_string.substr(start_operand, operand_length));
+        string location = input_string.substr(start_operand, operand_length);
 
-        map[variable] = operations;
+        vector<pair<string,int>> lhs_container;
+        lhs_container.emplace_back(variable, 1);
+        rules.emplace_back(lhs_container,convertStringToXyPair(location));
     } else if (input_string.find(" is between") != std::string::npos) {
         size_t operator_location = input_string.find(" is between");
         string variable = input_string.substr(0, operator_location);
-        vector<string> operations = {};
-        operations.push_back("BETWEEN"); // Operator
+        if (!unique_variables.count(variable))
+            unique_variables.insert(variable);
 
         size_t and_locatiton =  input_string.find(" and");
         size_t start_operand1 = operator_location + 12;
         size_t operand1_length = and_locatiton - start_operand1;
         string operand1 = input_string.substr(start_operand1, operand1_length);
-        operations.push_back(operand1);
+        if (!unique_variables.count(operand1))
+            unique_variables.insert(operand1);
 
         size_t start_operand2 = and_locatiton + 5;
         size_t operand2_length = input_string.size() - start_operand2;
         string operand2 = input_string.substr(start_operand2, operand2_length);
-        operations.push_back(operand2);
-
-        map[variable] = operations;
-        // // We need to have 3 rules here;
-        // // 1. var = op2 + op1 / 2
-        // // 2. op2 = var * 2 - op1
-        // // 3. op1 = var * 2 - op2
-        // operations = {};
-        // operations.push_back("SIDE");
-        // operations.push_back(variable);
-        // operations.push_back(operand2);
-        // map[operand1] = operations;
-
-        // operations = {};
-        // operations.push_back("SIDE");
-        // operations.push_back(variable);
-        // operations.push_back(operand1);
-        // map[operand2] = operations;
+        if (!unique_variables.count(operand2))
+            unique_variables.insert(operand2);
+        
+        vector<pair<string,int>> lhs_container;
+        lhs_container.emplace_back(operand1, 1);
+        lhs_container.emplace_back(operand2, 1);
+        lhs_container.emplace_back(variable, -2);
+        rules.emplace_back(lhs_container, convertStringToXyPair("0,0"));
     } else if (input_string.find(" from") != std::string::npos) {
+        // A is K from B -> A = B + K -> A - B = K 
         size_t operator_location = input_string.find(" is ");
         string variable = input_string.substr(0, operator_location);
-        vector<string> operations = {};
-        operations.push_back("SHIFT"); // Operator
+        if (!unique_variables.count(variable))
+            unique_variables.insert(variable);
 
         size_t from_locatiton =  input_string.find(" from");
         size_t start_operand1 = operator_location + 4;
         size_t operand1_length = from_locatiton - start_operand1;
         string operand1 = input_string.substr(start_operand1, operand1_length);
-        operations.push_back(operand1);
+        if (!unique_variables.count(operand1))
+            unique_variables.insert(operand1);
 
         size_t start_operand2 = from_locatiton + 6;
         size_t operand2_length = input_string.size() - start_operand2;
         string operand2 = input_string.substr(start_operand2, operand2_length);
-        operations.push_back(operand2);
-        map[variable] = operations;
-
-        // Need to handle another case here. X is Z from Y means Y is -Z from X;
-        // However only handle if there isn't already a MID operation.
-        // pair<int, int> xyshift = convertStringToXyPair(operand1);
-        // string invertedXy = "";
-        // invertedXy += to_string(-xyshift.first);
-        // invertedXy += ",";
-        // invertedXy += to_string(-xyshift.second);
-        // operations = {};
-        // operations.push_back("SHIFT");
-        // operations.push_back(invertedXy);
-        // operations.push_back(variable);
-        // if (!map.contains(operand2))
-        //     map[operand2] = operations;
+        if (!unique_variables.count(operand2))
+            unique_variables.insert(operand2);
+        
+        vector<pair<string,int>> lhs_container;
+        lhs_container.emplace_back(variable, 1);
+        lhs_container.emplace_back(operand2, -1);
+        rules.emplace_back(lhs_container, convertStringToXyPair(operand1));
     } else {
         // This shouldn't happen.
         cout << "?" << "\n";
     }
 }
 
-// Another round to add rules for not yet without rules.
-void parse2ndTime (const string& input_string) {
-    
-}
-
-
-// Assuming both are strings of "X,Y"
-string shiftFrom(string shift, string from) {
-    pair<int,int> xypair_shift = convertStringToXyPair(shift);
-    pair<int,int> xypair_from = convertStringToXyPair(from);
-    int output_first = xypair_shift.first + xypair_from.first;
-    int output_second = xypair_shift.second + xypair_from.second;
-    string output_string = "";
-    output_string += to_string(output_first);
-    output_string += ",";
-    output_string += to_string(output_second);
-    return output_string;
-}
-
-string middleOf(string pos1, string pos2) {
-    pair<int,int> xypair_pos1 = convertStringToXyPair(pos1);
-    pair<int,int> xypair_pos2 = convertStringToXyPair(pos2);
-    int output_first = (xypair_pos1.first + xypair_pos2.first) / 2;
-    int output_second = (xypair_pos1.second + xypair_pos2.second) / 2;
-    string output_string = "";
-    output_string += to_string(output_first);
-    output_string += ",";
-    output_string += to_string(output_second);
-    return output_string;
-}
-
-string getSide(string pos1, string pos2) {
-    pair<int,int> xypair_pos1 = convertStringToXyPair(pos1);
-    pair<int,int> xypair_pos2 = convertStringToXyPair(pos2);
-    int output_first = (xypair_pos1.first * 2 - xypair_pos2.first);
-    int output_second = (xypair_pos1.second * 2 - xypair_pos2.second);
-    string output_string = "";
-    output_string += to_string(output_first);
-    output_string += ",";
-    output_string += to_string(output_second);
-    return output_string;
-}
-
-string find(string variable, string parent);
-
-string findAnotherWay(string variable, string parent) {
-    // Find another rule. Middle -> Side and Shift -> Reverse shift;
-    cout << "Finding" << endl;
-    istrm.open("input.txt");
-    if (!istrm.is_open())
-        cout << "failed to open " << filename << '\n';
-    else
-    {
-        string row;
-        while (getline(istrm, row))
-        {
-            if(row.find(variable) != std::string::npos && row.find(parent) == std::string::npos) 
-            {
-                // cout << row;
-                // Found another path. It has the variable but not the parent.
-                if (row.find(" is between") != std::string::npos) {
-                    
-                    size_t operator_location = row.find(" is between");
-                    string other_variable = row.substr(0, operator_location);
-
-                    size_t and_locatiton =  row.find(" and");
-                    size_t start_operand1 = operator_location + 12;
-                    size_t operand1_length = and_locatiton - start_operand1;
-                    string operand1 = row.substr(start_operand1, operand1_length);
-
-                    size_t start_operand2 = and_locatiton + 5;
-                    size_t operand2_length = row.size() - start_operand2;
-                    string operand2 = row.substr(start_operand2, operand2_length);
-                    
-                    // cout << endl;
-                    // cout << endl;
-                    // cout << operand1 << " " << operand2 << " " << variable;
-                    // cout << endl;
-                    // cout << endl;
-                    if (operand1 == variable || operand2 == variable) {
-                        istrm.close();
-                        if (operand1 == variable)
-                            return getSide(find(other_variable, variable), find(operand2, variable));
-                        if (operand2 == variable)
-                            return getSide(find(other_variable, variable), find(operand1, variable));
-                    }
-                    // // We need to have 3 rules here;
-                    // // 1. var = op2 + op1 / 2
-                    // // 2. op2 = var * 2 - op1
-                    // // 3. op1 = var * 2 - op2
-                } else if (row.find(" from") != std::string::npos) {
-                    size_t operator_location = row.find(" is ");
-                    string other_variable = row.substr(0, operator_location);
-
-                    size_t from_locatiton =  row.find(" from");
-                    size_t start_operand1 = operator_location + 4;
-                    size_t operand1_length = from_locatiton - start_operand1;
-                    string operand1 = row.substr(start_operand1, operand1_length);
-
-                    size_t start_operand2 = from_locatiton + 6;
-                    size_t operand2_length = row.size() - start_operand2;
-                    string operand2 = row.substr(start_operand2, operand2_length);
-                    
-                    // cout << endl;
-                    // cout << endl;
-                    // cout << operand1 << " " << operand2 << " " << variable;
-                    // cout << endl;
-                    // cout << endl;
-                    
-                    if (operand2 == variable) {
-                        // Need to handle another case here. X is Z from Y means Y is -Z from X;
-                        // However only handle if there isn't already a MID operation.
-                        pair<int, int> xyshift = convertStringToXyPair(operand1);
-                        string invertedXy = "";
-                        invertedXy += to_string(-xyshift.first);
-                        invertedXy += ",";
-                        invertedXy += to_string(-xyshift.second);
-                        istrm.close();
-                        return shiftFrom(invertedXy, find(other_variable,variable));
-                    }
-                }  
-            }
-        }
-        istrm.close();
-    }
-
-    return "-99999999, -99999999";
-}
-
-// Return type in the format of a string "X,Y"
-string find(string variable, string parent) {
-    cout << variable << " ";
-    // Parent is passed in to make sure we don't find the rule that loop back to the parent.
-    if (!map.count(variable)) // Not in rule, so we find the line that has it and infer.
-    {
-        findAnotherWay(variable, parent);
-    }
-    if (map[variable][0] == "AT") {
-        cout << "AT" << endl;
-        return map[variable][1];
-    } else if (map[variable][0] == "BETWEEN") {
-        cout << "BETWEEN" << endl;
-        return middleOf(find(map[variable][1], variable), find(map[variable][2], variable));
-    } else if (map[variable][0] == "SHIFT") {
-        cout << "SHIFT" << endl;
-        return shiftFrom(map[variable][1], find(map[variable][2],variable));
-    }
-    return "-99999999, -99999999"; // If this runs correctly it shouldn't reach here;
-}
-
 int main() {
+    string filename = "input.txt";
+    ifstream istrm(filename);
     if (!istrm.is_open())
         cout << "failed to open " << filename << '\n';
     else
@@ -263,11 +128,29 @@ int main() {
         {
             parse(row);
         }
+        // Parse to grab the rules. Then we create matrices.
+        // Then eigen will solve them.
+        // A . ? = B
+        MatrixXd A(rules.size(), unique_variables.size());
+        A.setZero();
+        MatrixXd B(rules.size(), 2);
+        B.setZero();
+
+        for (size_t i = 0; i < rules.size(); i++)
+        {
+            Ruleline rl = rules[i];
+            for (const auto& lhs_elem : rl.lhs) { // Vector of pairs
+                // pair<string,int>
+                A(i,getIndex(lhs_elem.first)) = lhs_elem.second;
+            }
+            B(i,0) = rl.rhs.first;
+            B(i,1) = rl.rhs.second;
+        }
         
-        // cout << map.count("CS"); 
+        MatrixXd sol = A.completeOrthogonalDecomposition().solve(B);
+        cout << llround(sol(getIndex("SHOVEL"), 0)) << "," << llround(sol(getIndex("SHOVEL"), 1)) << "\n";
+        cout << llround(sol(getIndex("X"), 0)) << "," << llround(sol(getIndex("X"), 1)) << "\n";
+        
         istrm.close();
     }
-   
-    // cout << find("SHOVEL","NONE") << endl;
-    cout << find("X","NONE") << endl;
 }
